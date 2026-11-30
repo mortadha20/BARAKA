@@ -1,0 +1,61 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-baraka}
+      POSTGRES_USER: ${POSTGRES_USER:-baraka}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-baraka} -d ${POSTGRES_DB:-baraka}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  php:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - backend/.env
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: 0
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET before starting}
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-baraka}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-baraka}?serverVersion=16&charset=utf8"
+      MAILER_DSN: ${MAILER_DSN:?Set MAILER_DSN before starting}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?Set PUBLIC_APP_URL before starting}
+      CORS_ALLOW_ORIGIN: ${CORS_ALLOW_ORIGIN:?Set CORS_ALLOW_ORIGIN to the exact frontend origin}
+      UPLOAD_DIR: /var/www/html/public/uploads
+      COOKIE_SECURE: 1
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12}
+      PRIMARY_ADMIN_EMAIL: ${PRIMARY_ADMIN_EMAIL:-mortadhaboufeden17@gmail.com}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:?Set GOOGLE_REDIRECT_URI before starting}
+      GOOGLE_OAUTH_JWKS_URL: https://www.googleapis.com/oauth2/v3/certs
+      GOOGLE_OAUTH_TOKEN_URL: https://oauth2.googleapis.com/token
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/var/www/html/public/uploads
+
+  nginx:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - php
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    volumes:
+      - uploads:/var/www/storage/uploads:ro
+
+volumes:
+  pg_data:
+  uploads:

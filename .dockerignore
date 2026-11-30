@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/vendor
+**/dist
+**/var/cache
+**/var/log
+**/.env.local
+**/.env.*.local
+**/*.db
+.DS_Store

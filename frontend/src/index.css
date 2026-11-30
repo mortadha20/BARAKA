@@ -1,0 +1,236 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest-950: #07251d;
+  --color-forest-900: #0d3b2e;
+  --color-forest-800: #145140;
+  --color-forest-700: #1c6954;
+  --color-forest-500: #2f8c70;
+  --color-forest-100: #dcece2;
+  --color-sand-50: #fbf8f1;
+  --color-sand-100: #f4eedf;
+  --color-sand-200: #e8dcc5;
+  --color-clay-500: #e0a458;
+  --color-clay-600: #c8873d;
+  --color-clay-100: #f9ead4;
+  --color-leaf-400: #86b871;
+  --color-leaf-100: #e5f1dc;
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "DM Sans", "Noto Kufi Arabic", system-ui, sans-serif;
+  --font-arabic: "Noto Kufi Arabic", "DM Sans", system-ui, sans-serif;
+}
+
+:root {
+  font-family: var(--font-sans);
+  color: var(--color-forest-950);
+  background: var(--color-sand-50);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+[dir="rtl"] {
+  font-family: var(--font-arabic);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+[dir="rtl"] .font-display {
+  font-family: var(--font-arabic);
+}
+
+::selection {
+  background: var(--color-clay-500);
+  color: var(--color-forest-950);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+.card-surface {
+  background: #fff;
+  border: 1px solid var(--color-sand-200);
+  border-radius: 1.25rem;
+  box-shadow: 0 18px 45px -30px rgb(7 37 29 / 0.45);
+}
+
+.field {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-sand-200);
+  background: #fff;
+  padding: 0.7rem 0.9rem;
+  color: var(--color-forest-950);
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.field:focus {
+  border-color: var(--color-forest-500);
+  box-shadow: 0 0 0 3px rgb(47 140 112 / 0.16);
+}
+
+.field-error {
+  border-color: #c2413b;
+}
+
+.label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-forest-800);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  background: var(--color-clay-500);
+  padding: 0.75rem 1.35rem;
+  font-weight: 700;
+  color: var(--color-forest-950);
+  transition: transform 0.2s, background 0.2s, box-shadow 0.2s;
+  box-shadow: 0 10px 25px -12px rgb(224 164 88 / 0.8);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-clay-600);
+  transform: translateY(-1px);
+}
+
+.btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  background: var(--color-forest-900);
+  padding: 0.75rem 1.35rem;
+  font-weight: 700;
+  color: #fff;
+  transition: transform 0.2s, background 0.2s;
+}
+
+.btn-dark:hover:not(:disabled) {
+  background: var(--color-forest-800);
+  transform: translateY(-1px);
+}
+
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-forest-800);
+  padding: 0.7rem 1.2rem;
+  font-weight: 700;
+  color: var(--color-forest-900);
+  transition: background 0.2s, color 0.2s;
+}
+
+.btn-outline:hover {
+  background: var(--color-forest-900);
+  color: #fff;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.hero-grain {
+  background-image: radial-gradient(rgb(255 255 255 / 0.12) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.reveal {
+  animation: reveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.float-slow {
+  animation: float 7s ease-in-out infinite;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-sand-100), #fff, var(--color-sand-100));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,43 @@
+framework:
+    secret: '%env(APP_SECRET)%'
+    session: false
+    trusted_proxies: '%env(TRUSTED_PROXIES)%'
+    rate_limiter:
+        auth:
+            policy: 'sliding_window'
+            limit: 12
+            interval: '1 min'
+        login:
+            policy: 'sliding_window'
+            limit: 8
+            interval: '5 min'
+        registration:
+            policy: 'sliding_window'
+            limit: 5
+            interval: '1 hour'
+        password_reset:
+            policy: 'sliding_window'
+            limit: 5
+            interval: '1 hour'
+        refresh:
+            policy: 'sliding_window'
+            limit: 30
+            interval: '5 min'
+        admin_write:
+            policy: 'sliding_window'
+            limit: 60
+            interval: '5 min'
+        upload:
+            policy: 'sliding_window'
+            limit: 20
+            interval: '1 hour'
+        content:
+            policy: 'sliding_window'
+            limit: 30
+            interval: '1 hour'
+    mailer:
+        dsn: '%env(MAILER_DSN)%'
+
+when@test:
+    framework:
+        test: true
