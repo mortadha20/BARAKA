@@ -17,7 +17,7 @@ RUN composer install --no-scripts --prefer-dist --optimize-autoloader
 
 FROM php:8.4-fpm-alpine
 
-RUN apk add --no-cache libpq libzip icu nginx supervisor \
+RUN apk add --no-cache libpq libzip icu nginx supervisor gettext \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS postgresql-dev libzip-dev icu-dev \
     && docker-php-ext-install pdo_pgsql intl zip opcache \
     && apk del .build-deps \
