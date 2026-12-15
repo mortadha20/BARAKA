@@ -11,6 +11,7 @@ use App\DTO\ProfileRequest;
 use App\DTO\RegisterRequest;
 use App\DTO\ResetPasswordRequest;
 use App\Entity\User;
+use App\Service\AdminProvisioner;
 use App\Service\AuditLogger;
 use App\Service\AuthService;
 use App\Service\SecurityCookieService;
@@ -37,6 +38,7 @@ final class AuthController extends ApiController
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly SecurityCookieService $cookies,
         private readonly AuditLogger $audit,
+        private readonly AdminProvisioner $adminProvisioner,
         #[Autowire('%kernel.environment%')] private readonly string $environment,
         #[Autowire('%env(MAILER_DSN)%')] private readonly string $mailerDsn,
     ) {
@@ -115,6 +117,7 @@ final class AuthController extends ApiController
             throw new UnauthorizedHttpException('Bearer', 'Invalid credentials or unavailable account.');
         }
 
+        $this->adminProvisioner->syncPrimaryRole($user);
         $tokens = $this->tokenService->issueTokenPair($user);
         $this->audit->record('auth.login.success', 'User', (string) $user->getId());
         $response = $this->apiJson([

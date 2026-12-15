@@ -1,0 +1,40 @@
+# Single-container image for free PaaS hosts (Render free plan).
+# Render runs ONE container per service, so nginx + php-fpm both run here
+# under supervisor — unlike the docker-compose setup (separate nginx/php/db
+# services, see backend/Dockerfile + docker/nginx.conf).
+#
+# The database is external: point DATABASE_URL at a free Neon Postgres
+# (docs/RENDER.md). Uploads under public/uploads are on the ephemeral
+# container filesystem and are lost on redeploy/restart on free tiers.
+
+FROM composer:2 AS vendor
+
+WORKDIR /app
+COPY backend/composer.json backend/composer.lock ./
+# Dev deps included so the optional demo seed (SEED_DEMO=1, see
+# docker/render/entrypoint.sh) can run doctrine:fixtures:load.
+RUN composer install --no-scripts --prefer-dist --optimize-autoloader
+
+FROM php:8.4-fpm-alpine
+
+RUN apk add --no-cache libpq libzip icu nginx supervisor \
+    && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS postgresql-dev libzip-dev icu-dev \
+    && docker-php-ext-install pdo_pgsql intl zip opcache \
+    && apk del .build-deps \
+    && cp $PHP_INI_DIR/php.ini-production $PHP_INI_DIR/php.ini
+
+WORKDIR /var/www/html
+COPY backend/ .
+COPY --from=vendor /app/vendor ./vendor
+COPY docker/render/nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY docker/render/supervisord.conf /etc/supervisord.conf
+COPY docker/render/entrypoint.sh /usr/local/bin/render-entrypoint.sh
+
+RUN chmod +x /usr/local/bin/render-entrypoint.sh \
+    && mkdir -p var/cache var/log public/uploads \
+    && chown -R www-data:www-data var public/uploads
+
+# Render injects $PORT (default 10000); nginx templates "${PORT}".
+EXPOSE 10000
+
+ENTRYPOINT ["/usr/local/bin/render-entrypoint.sh"]

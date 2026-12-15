@@ -173,6 +173,14 @@ final class GoogleOAuthService
                 $this->entityManager->persist($user);
             } elseif (null !== $user->getGoogleSub() && !hash_equals($user->getGoogleSub(), $sub)) {
                 throw new \DomainException('This account is linked to another Google identity.');
+            } elseif (null === $user->getGoogleSub() && !$user->isEmailVerified()) {
+                // Neutralize pre-hijacked unverified password accounts before verifying via Google.
+                $user->setPassword($this->passwordHasher->hashPassword($user, bin2hex(random_bytes(32))))
+                    ->setVerificationTokenHash(null)
+                    ->setVerificationTokenExpiresAt(null)
+                    ->setResetTokenHash(null)
+                    ->setResetTokenExpiresAt(null);
+                $this->tokenService->revokeUserTokens($user);
             }
         }
 

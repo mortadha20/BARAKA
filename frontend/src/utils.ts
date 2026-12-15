@@ -1,5 +1,5 @@
 export function imageUrl(path?: string | null): string {
-  if (!path) return '/brand/favicon.svg'
+  if (!path || path.includes('..') || path.startsWith('//')) return '/brand/favicon.svg'
   if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('/')) return path
   return `/uploads/${path}`
 }

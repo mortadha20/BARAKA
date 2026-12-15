@@ -7,6 +7,8 @@ describe('utils', () => {
     expect(imageUrl('basket.jpg')).toBe('/uploads/basket.jpg')
     expect(imageUrl('/images/hero.jpg')).toBe('/images/hero.jpg')
     expect(imageUrl('https://example.com/a.jpg')).toBe('https://example.com/a.jpg')
+    expect(imageUrl('//evil.example/a.jpg')).toBe('/brand/favicon.svg')
+    expect(imageUrl('/uploads/../secret.jpg')).toBe('/brand/favicon.svg')
   })
 
   it('builds initials with a brand fallback', () => {

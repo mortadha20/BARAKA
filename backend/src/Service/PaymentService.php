@@ -19,6 +19,7 @@ final class PaymentService
     /** @param iterable<PaymentGatewayInterface> $gateways */
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly AuditLogger $audit,
         #[AutowireIterator('app.payment_gateway')] private readonly iterable $gateways,
     ) {
     }
@@ -47,6 +48,7 @@ final class PaymentService
     {
         $gateway = $this->gatewayByName($gatewayName);
         if (!$gateway->verifyWebhook($rawBody, $signature, $payload)) {
+            $this->audit->record('payment.webhook.rejected', 'Payment', isset($payload['paymentReference']) && \is_string($payload['paymentReference']) ? substr($payload['paymentReference'], 0, 64) : null, ['gateway' => $gatewayName]);
             throw new BadRequestHttpException('Invalid webhook signature.');
         }
 
@@ -56,9 +58,20 @@ final class PaymentService
             throw new BadRequestHttpException('Unknown payment reference.');
         }
 
+        if (\array_key_exists('amount', $payload) && (int) $payload['amount'] !== $payment->getAmount()) {
+            throw new BadRequestHttpException('Payment amount mismatch.');
+        }
+
         $status = $gateway->statusFromWebhook($payload);
         if (null === $status) {
             throw new BadRequestHttpException('Unsupported payment status.');
+        }
+
+        if ($payment->getStatus() === $status) {
+            return $payment;
+        }
+        if (PaymentStatus::Refunded === $payment->getStatus() || (PaymentStatus::Paid === $payment->getStatus() && PaymentStatus::Failed === $status)) {
+            throw new BadRequestHttpException('Invalid payment status transition.');
         }
 
         $payment->setStatus($status)
@@ -79,6 +92,7 @@ final class PaymentService
         }
 
         $this->entityManager->flush();
+        $this->audit->record('payment.webhook.processed', 'Payment', $payment->getReference(), ['status' => $status->value]);
 
         return $payment;
     }

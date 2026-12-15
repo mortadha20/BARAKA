@@ -1,0 +1,61 @@
+# Netlify deployment — BARAKA frontend (React/Vite/Tailwind)
+# The Symfony PHP backend + PostgreSQL cannot run on Netlify (static +
+# serverless only). Host the backend elsewhere (Docker on a VPS, Render,
+# Fly.io, Railway, ...) and uncomment the /api + /uploads proxy redirects
+# below, then set CORS_ALLOW_ORIGIN on the backend to this site's origin.
+# More detail: docs/NETLIFY.md
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# --- Backend proxy (enable once the Symfony backend is hosted) -----------
+# Recommended free backend: Render + Neon Postgres — see docs/RENDER.md.
+# Netlify proxies these paths to the backend, so the browser stays
+# same-origin and the httpOnly refresh / CSRF cookies keep working
+# (cookies are SameSite=Strict, which would break cross-site calls).
+# Replace the placeholder host with your real backend origin.
+#
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://api.YOUR-BACKEND.example/api/:splat"
+#   status = 200
+#   force = true
+#
+# [[redirects]]
+#   from = "/uploads/*"
+#   to = "https://api.YOUR-BACKEND.example/uploads/:splat"
+#   status = 200
+#   force = true
+
+# SPA fallback: let React Router handle every non-file route.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Security headers, mirroring docker/nginx.conf.
+# NOTE: with the compat CSP below, `connect-src 'self'` stays correct
+# when /api is proxied through Netlify. If you instead call the backend
+# cross-origin directly, add its origin to connect-src.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(self), camera=(), microphone=()"
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Resource-Policy = "same-origin"
+    X-Permitted-Cross-Domain-Policies = "none"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
+# Long-lived cache for fingerprinted build assets only.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

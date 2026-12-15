@@ -13,11 +13,13 @@ use App\Entity\Favorite;
 use App\Entity\Notification;
 use App\Entity\Reservation;
 use App\Entity\Review;
+use App\Enum\ReservationStatus;
 use App\Enum\ReviewStatus;
 use App\Service\ReservationService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
@@ -54,7 +56,11 @@ final class CustomerController extends ApiController
         $status = (string) $request->query->get('status', '');
         $criteria = ['user' => $this->currentUser()];
         if ('' !== $status) {
-            $criteria['status'] = $status;
+            $parsed = ReservationStatus::tryFrom($status);
+            if (null === $parsed) {
+                throw new BadRequestHttpException('Invalid reservation status.');
+            }
+            $criteria['status'] = $parsed;
         }
         $reservations = $this->entityManager->getRepository(Reservation::class)
             ->findBy($criteria, ['createdAt' => 'DESC'], 100);

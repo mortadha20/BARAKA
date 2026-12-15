@@ -14,12 +14,15 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 #[AsCommand(name: 'baraka:payment:sandbox-confirm', description: 'Simulate a trusted sandbox webhook for a payment (development only)')]
 final class SandboxPaymentCommand extends Command
 {
-    public function __construct(private readonly EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        #[Autowire('%kernel.environment%')] private readonly string $environment,
+    ) {
         parent::__construct();
     }
 
@@ -31,6 +34,11 @@ final class SandboxPaymentCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+        if ('prod' === $this->environment) {
+            $io->error('This command is disabled in production.');
+
+            return Command::FAILURE;
+        }
         $payment = $this->entityManager->getRepository(Payment::class)
             ->findOneBy(['reference' => $input->getArgument('reference')]);
         if (!$payment instanceof Payment) {

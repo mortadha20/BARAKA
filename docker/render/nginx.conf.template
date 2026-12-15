@@ -1,0 +1,51 @@
+server {
+    listen ${PORT};
+    server_name _;
+    root /var/www/html/public;
+    index index.php;
+    server_tokens off;
+    client_max_body_size 4m;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Permissions-Policy "geolocation=(), camera=(), microphone=()" always;
+    add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+
+    location /api/ {
+        try_files $uri @php;
+    }
+
+    location = /api {
+        try_files $uri @php;
+    }
+
+    # Uploaded images live on the container filesystem (ephemeral on free
+    # tiers — see docs/RENDER.md). Served directly, never through PHP.
+    location /uploads/ {
+        expires 7d;
+        add_header Cache-Control "public, immutable" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Cross-Origin-Resource-Policy same-origin always;
+        add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+        try_files $uri =404;
+    }
+
+    location @php {
+        include fastcgi_params;
+        fastcgi_pass 127.0.0.1:9000;
+        fastcgi_param SCRIPT_FILENAME /var/www/html/public/index.php;
+        fastcgi_param SCRIPT_NAME /index.php;
+        fastcgi_param REQUEST_URI $uri$is_args$args;
+        fastcgi_read_timeout 60s;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.php$is_args$args;
+    }
+}

@@ -12,6 +12,6 @@ final class NewsletterRequest extends AbstractRequest
     #[Assert\Email]
     public ?string $email = null;
 
-    #[Assert\Choice(['fr', 'en', 'ar'])]
+    #[Assert\Choice(choices: ['fr', 'en', 'ar'])]
     public string $locale = 'fr';
 }

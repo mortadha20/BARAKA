@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use App\Entity\AccessToken;
+use App\Entity\OAuthExchangeCode;
 use App\Entity\RefreshToken;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -42,6 +43,7 @@ final class TokenService
             ->setExpiresAt($now->modify($this->refreshTtl));
         $this->entityManager->persist($refreshEntity);
         $this->entityManager->flush();
+        $this->purgeExpiredForUser($user, $now);
 
         return [
             'accessToken' => $access,
@@ -73,6 +75,12 @@ final class TokenService
         if (null !== $entity->getClientHash() && null !== $clientHash && !hash_equals($entity->getClientHash(), $clientHash)) {
             $this->revokeFamily($entity->getFamilyId());
             throw new \InvalidArgumentException('Refresh token reuse detected.');
+        }
+
+        $user = $entity->getUser();
+        if ('ACTIVE' !== $user->getStatus()->value || !$user->isEmailVerified()) {
+            $this->revokeFamily($entity->getFamilyId());
+            throw new \InvalidArgumentException('Account is unavailable.');
         }
 
         $entity->revoke();
@@ -113,6 +121,38 @@ final class TokenService
             $token->revoke();
         }
         $this->entityManager->flush();
+    }
+
+    public function purgeExpiredTokens(): int
+    {
+        $now = new \DateTimeImmutable();
+        $revokedCutoff = $now->modify('-1 day');
+
+        $deleted = 0;
+        $deleted += (int) $this->entityManager->createQuery(
+            'DELETE FROM App\Entity\AccessToken t WHERE t.expiresAt < :now OR (t.revokedAt IS NOT NULL AND t.revokedAt < :cutoff)'
+        )->setParameter('now', $now)->setParameter('cutoff', $revokedCutoff)->execute();
+
+        $deleted += (int) $this->entityManager->createQuery(
+            'DELETE FROM App\Entity\RefreshToken t WHERE t.expiresAt < :now OR (t.revokedAt IS NOT NULL AND t.revokedAt < :cutoff)'
+        )->setParameter('now', $now)->setParameter('cutoff', $revokedCutoff)->execute();
+
+        $deleted += (int) $this->entityManager->createQuery(
+            'DELETE FROM App\Entity\OAuthExchangeCode c WHERE c.expiresAt < :now OR (c.consumedAt IS NOT NULL AND c.consumedAt < :cutoff)'
+        )->setParameter('now', $now)->setParameter('cutoff', $revokedCutoff)->execute();
+
+        return $deleted;
+    }
+
+    private function purgeExpiredForUser(User $user, \DateTimeImmutable $now): void
+    {
+        $this->entityManager->createQuery(
+            'DELETE FROM App\Entity\AccessToken t WHERE t.user = :user AND t.expiresAt < :now'
+        )->setParameter('user', $user)->setParameter('now', $now)->execute();
+
+        $this->entityManager->createQuery(
+            'DELETE FROM App\Entity\RefreshToken t WHERE t.user = :user AND t.expiresAt < :now'
+        )->setParameter('user', $user)->setParameter('now', $now)->execute();
     }
 
     private function revokeFamily(string $familyId): void

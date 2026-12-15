@@ -19,7 +19,7 @@ final class ProfileRequest extends AbstractRequest
     #[Assert\Length(max: 30)]
     public ?string $phone = null;
 
-    #[Assert\Choice(['fr', 'en', 'ar'])]
+    #[Assert\Choice(choices: ['fr', 'en', 'ar'])]
     public string $locale = 'fr';
 
     #[Assert\Length(max: 500)]

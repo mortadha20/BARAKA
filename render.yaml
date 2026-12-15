@@ -1,0 +1,48 @@
+# Render Blueprint — BARAKA backend on the free plan.
+# Apply from the Render dashboard: New → Blueprint → this repo.
+# Database: free Neon Postgres (no expiry) — see docs/RENDER.md.
+# Frontend: Netlify, which proxies /api + /uploads here (netlify.toml).
+services:
+  - type: web
+    name: baraka-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: prod
+      - key: APP_DEBUG
+        value: "0"
+      - key: APP_SECRET
+        generateValue: true
+      # Paste the Neon connection string when Render prompts you.
+      - key: DATABASE_URL
+        sync: false
+      # The Netlify frontend origin (keep in sync if the site is renamed).
+      - key: PUBLIC_APP_URL
+        value: https://deft-crepe-9b08b5.netlify.app
+      - key: CORS_ALLOW_ORIGIN
+        value: ^https://deft-crepe-9b08b5\.netlify\.app$
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: TRUSTED_PROXIES
+        value: 127.0.0.1
+      # Free-tier demo: mail is discarded. Set a real SMTP DSN to send
+      # verification / password-reset emails.
+      - key: MAILER_DSN
+        value: null://null
+      - key: PRIMARY_ADMIN_EMAIL
+        value: mortadhaboufeden17@gmail.com
+      # Optional demo data — see docs/RENDER.md before enabling.
+      - key: SEED_DEMO
+        value: "0"
+      # Optional Google OAuth — fill in AFTER the service URL is known:
+      # GOOGLE_REDIRECT_URI=https://baraka-backend.onrender.com/api/auth/google/callback
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false

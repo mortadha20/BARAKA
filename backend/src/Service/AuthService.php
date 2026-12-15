@@ -10,8 +10,10 @@ use App\Entity\Merchant;
 use App\Entity\User;
 use App\Entity\UserProfile;
 use App\Enum\MerchantStatus;
+use App\Security\PasswordPolicy;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
@@ -69,6 +71,9 @@ final class AuthService
         if (null === $user) {
             throw new \DomainException('This verification link is invalid or has expired.');
         }
+        if ('ACTIVE' !== $user->getStatus()->value) {
+            throw new \DomainException('This account is not available.');
+        }
 
         $user->setEmailVerifiedAt(new \DateTimeImmutable())
             ->setVerificationTokenHash(null)
@@ -84,19 +89,20 @@ final class AuthService
     public function resendVerification(string $email): void
     {
         $user = $this->entityManager->getRepository(User::class)->findOneByEmail($email);
-        if (null === $user || $user->isEmailVerified()) {
+        if (null === $user || $user->isEmailVerified() || 'ACTIVE' !== $user->getStatus()->value) {
             return;
         }
 
         $this->issueVerificationToken($user);
         $this->entityManager->flush();
         $this->mailer->sendVerification($user, (string) $this->verificationTokenPlain);
+        $this->audit->record('auth.email.verification_resent', 'User', (string) $user->getId());
     }
 
     public function forgotPassword(string $email): void
     {
         $user = $this->entityManager->getRepository(User::class)->findOneByEmail($email);
-        if (null === $user) {
+        if (null === $user || 'ACTIVE' !== $user->getStatus()->value) {
             return;
         }
 
@@ -113,8 +119,11 @@ final class AuthService
     {
         $user = $this->entityManager->getRepository(User::class)
             ->findOneByValidResetToken(hash('sha256', $token));
-        if (null === $user) {
+        if (null === $user || 'ACTIVE' !== $user->getStatus()->value) {
             throw new \DomainException('This reset link is invalid or has expired.');
+        }
+        if ($reason = PasswordPolicy::rejectionReason($newPassword, $user->getEmail())) {
+            throw new BadRequestHttpException($reason);
         }
 
         $user->setPassword($this->passwordHasher->hashPassword($user, $newPassword))
@@ -130,6 +139,12 @@ final class AuthService
     {
         if (!$this->passwordHasher->isPasswordValid($user, $current)) {
             throw new AccessDeniedException('Current password is incorrect.');
+        }
+        if ($this->passwordHasher->isPasswordValid($user, $new)) {
+            throw new BadRequestHttpException('Le nouveau mot de passe doit être différent de l’actuel.');
+        }
+        if ($reason = PasswordPolicy::rejectionReason($new, $user->getEmail())) {
+            throw new BadRequestHttpException($reason);
         }
 
         $user->setPassword($this->passwordHasher->hashPassword($user, $new))->touch();
@@ -156,6 +171,7 @@ final class AuthService
         $this->entityManager->persist($merchant);
         $this->entityManager->flush();
         $this->mailer->sendMerchantRequestReceived($user, $merchant);
+        $this->audit->record('merchant.application.submitted', 'Merchant', (string) $merchant->getId());
 
         return $merchant;
     }

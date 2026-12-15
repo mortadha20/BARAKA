@@ -15,7 +15,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -41,7 +40,7 @@ final class PublicController extends ApiController
         $total = (int) $countQb->getQuery()->getSingleScalarResult();
 
         if ('distance' === $sort) {
-            $items = $qb->getQuery()->getResult();
+            $items = $qb->setMaxResults(200)->getQuery()->getResult();
             $lat = (float) $request->query->get('lat', 36.8065);
             $lng = (float) $request->query->get('lng', 10.1815);
             usort($items, static function (Basket $a, Basket $b) use ($lat, $lng): int {
@@ -85,7 +84,7 @@ final class PublicController extends ApiController
             ->join('b.city', 'city')
             ->andWhere('b.isActive = true');
 
-        if ('' !== ($q = trim((string) $request->query->get('q', '')))) {
+        if ('' !== ($q = str_replace(['%', '_'], '', trim((string) $request->query->get('q', ''))))) {
             $qb->andWhere('LOWER(b.name) LIKE :q')->setParameter('q', '%'.strtolower($q).'%');
         }
         if ('' !== ($category = (string) $request->query->get('category', ''))) {
@@ -161,14 +160,12 @@ final class PublicController extends ApiController
 
         $email = strtolower(trim((string) $dto->email));
         $repository = $this->entityManager->getRepository(NewsletterSubscriber::class);
-        if (null !== $repository->findOneBy(['email' => $email])) {
-            throw new ConflictHttpException('This email is already subscribed.');
+        if (null === $repository->findOneBy(['email' => $email])) {
+            $subscriber = new NewsletterSubscriber();
+            $subscriber->setEmail($email)->setLocale($dto->locale);
+            $this->entityManager->persist($subscriber);
+            $this->entityManager->flush();
         }
-
-        $subscriber = new NewsletterSubscriber();
-        $subscriber->setEmail($email)->setLocale($dto->locale);
-        $this->entityManager->persist($subscriber);
-        $this->entityManager->flush();
 
         return $this->apiJson(['message' => 'Merci ! Vous êtes inscrit à la lettre BARAKA.'], 201);
     }
@@ -193,7 +190,7 @@ final class PublicController extends ApiController
             ->andWhere('b.pickupEnd > :now')
             ->setParameter('now', new \DateTimeImmutable());
 
-        if ('' !== ($q = trim((string) $request->query->get('q', '')))) {
+        if ('' !== ($q = str_replace(['%', '_'], '', trim((string) $request->query->get('q', ''))))) {
             $qb->andWhere('(LOWER(b.title) LIKE :q OR LOWER(b.description) LIKE :q OR LOWER(business.name) LIKE :q)')
                 ->setParameter('q', '%'.strtolower($q).'%');
         }
@@ -204,13 +201,13 @@ final class PublicController extends ApiController
             $qb->andWhere('city.slug = :city')->setParameter('city', $city);
         }
         if ('' !== ($min = (string) $request->query->get('minPrice', ''))) {
-            $qb->andWhere('b.price >= :minPrice')->setParameter('minPrice', (int) $min);
+            $qb->andWhere('b.price >= :minPrice')->setParameter('minPrice', max(0, (int) $min));
         }
         if ('' !== ($max = (string) $request->query->get('maxPrice', ''))) {
-            $qb->andWhere('b.price <= :maxPrice')->setParameter('maxPrice', (int) $max);
+            $qb->andWhere('b.price <= :maxPrice')->setParameter('maxPrice', max(0, (int) $max));
         }
         if ('' !== ($discount = (string) $request->query->get('minDiscount', ''))) {
-            $minDiscount = (int) $discount;
+            $minDiscount = max(0, min(100, (int) $discount));
             $qb->andWhere('(b.originalPrice - b.price) * 100 >= :minDiscount * b.originalPrice')
                 ->setParameter('minDiscount', $minDiscount);
         }

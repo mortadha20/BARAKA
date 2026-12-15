@@ -23,6 +23,7 @@ use App\Enum\MerchantStatus;
 use App\Enum\ReviewStatus;
 use App\Service\AdminProvisioner;
 use App\Service\AuditLogger;
+use App\Service\TokenService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -41,6 +42,7 @@ final class AdminController extends ApiController
         private readonly EntityManagerInterface $entityManager,
         private readonly AuditLogger $audit,
         private readonly AdminProvisioner $adminProvisioner,
+        private readonly TokenService $tokenService,
     ) {
         parent::__construct($serializer, $validator);
     }
@@ -68,7 +70,7 @@ final class AdminController extends ApiController
     public function users(Request $request): JsonResponse
     {
         $qb = $this->entityManager->getRepository(User::class)->createQueryBuilder('u');
-        $q = trim((string) $request->query->get('q', ''));
+        $q = str_replace(['%', '_'], '', trim((string) $request->query->get('q', '')));
         if ('' !== $q) {
             $qb->andWhere('LOWER(u.email) LIKE :search OR LOWER(u.firstName) LIKE :search OR LOWER(u.lastName) LIKE :search')
                 ->setParameter('search', '%'.strtolower($q).'%');
@@ -112,6 +114,9 @@ final class AdminController extends ApiController
         }
         $user->touch();
         $this->entityManager->flush();
+        if (AccountStatus::Suspended === $user->getStatus() || \array_key_exists('roles', $data)) {
+            $this->tokenService->revokeUserTokens($user);
+        }
         $this->audit->record('admin.user.updated', 'User', (string) $id, ['fields' => implode(',', array_keys($data))]);
 
         return $this->apiJson(['message' => 'Utilisateur mis à jour.']);
@@ -135,7 +140,12 @@ final class AdminController extends ApiController
             throw new BadRequestHttpException('Invalid decision.');
         }
 
-        $merchant->review(MerchantStatus::from($decision), isset($data['note']) && \is_string($data['note']) ? $data['note'] : null);
+        $note = isset($data['note']) && \is_string($data['note']) ? trim($data['note']) : null;
+        if (null !== $note && mb_strlen($note) > 500) {
+            throw new BadRequestHttpException('Review note must not exceed 500 characters.');
+        }
+
+        $merchant->review(MerchantStatus::from($decision), $note);
         $user = $merchant->getUser();
         $roles = $user->getRoles();
         $isAdmin = \in_array('ROLE_ADMIN', $roles, true) || \in_array('ROLE_SUPER_ADMIN', $roles, true);
@@ -149,6 +159,9 @@ final class AdminController extends ApiController
         }
         $user->setRoles($roles);
         $this->entityManager->flush();
+        if (MerchantStatus::Approved !== $merchant->getStatus()) {
+            $this->tokenService->revokeUserTokens($user);
+        }
         $this->audit->record('admin.merchant.reviewed', 'Merchant', (string) $id, ['decision' => $decision]);
 
         return $this->apiJson(['message' => 'Décision enregistrée.', 'status' => $decision]);
@@ -277,13 +290,16 @@ final class AdminController extends ApiController
     {
         if ('POST' === $request->getMethod()) {
             $data = $this->payload($request);
+            $name = $this->requireText($data, 'name', 120);
+            $code = $this->requireText($data, 'code', 16);
             $governorate = new Governorate();
-            $governorate->setName($this->text($data, 'name'))
-                ->setNameEn($this->text($data, 'nameEn', $this->text($data, 'name')))
-                ->setNameAr($this->text($data, 'nameAr', $this->text($data, 'name')))
-                ->setCode($this->text($data, 'code'));
+            $governorate->setName($name)
+                ->setNameEn($this->text($data, 'nameEn', $name))
+                ->setNameAr($this->text($data, 'nameAr', $name))
+                ->setCode($code);
             $this->entityManager->persist($governorate);
             $this->entityManager->flush();
+            $this->audit->record('admin.governorate.created', 'Governorate', (string) $governorate->getId());
 
             return $this->apiJson($governorate, 201, ['admin:read']);
         }
@@ -296,15 +312,17 @@ final class AdminController extends ApiController
     {
         if ('POST' === $request->getMethod()) {
             $data = $this->payload($request);
+            $name = $this->requireText($data, 'name', 120);
             $governorate = $this->findOr404(Governorate::class, (int) ($data['governorateId'] ?? 0));
             $city = new City();
             $city->setGovernorate($governorate)
-                ->setName($this->text($data, 'name'))
-                ->setNameEn($this->text($data, 'nameEn', $this->text($data, 'name')))
-                ->setNameAr($this->text($data, 'nameAr', $this->text($data, 'name')))
-                ->setSlug($this->slugify($this->text($data, 'name')));
+                ->setName($name)
+                ->setNameEn($this->text($data, 'nameEn', $name))
+                ->setNameAr($this->text($data, 'nameAr', $name))
+                ->setSlug($this->slugify($name));
             $this->entityManager->persist($city);
             $this->entityManager->flush();
+            $this->audit->record('admin.city.created', 'City', (string) $city->getId());
 
             return $this->apiJson($city, 201, ['admin:read']);
         }
@@ -317,14 +335,19 @@ final class AdminController extends ApiController
     {
         if ('POST' === $request->getMethod()) {
             $data = $this->payload($request);
-            $date = new \DateTimeImmutable((string) ($data['recordedAt'] ?? 'today'));
+            try {
+                $date = new \DateTimeImmutable((string) ($data['recordedAt'] ?? 'today'));
+            } catch (\Exception) {
+                throw new BadRequestHttpException('Invalid recordedAt date.');
+            }
+            $label = isset($data['label']) && \is_string($data['label']) ? mb_substr(trim($data['label']), 0, 255) : null;
             $record = $this->entityManager->getRepository(ImpactRecord::class)->findOneBy(['recordedAt' => $date]) ?? new ImpactRecord();
             $record->setRecordedAt($date)
-                ->setMealsSaved((int) ($data['mealsSaved'] ?? 0))
-                ->setActiveBusinesses((int) ($data['activeBusinesses'] ?? 0))
-                ->setActiveCustomers((int) ($data['activeCustomers'] ?? 0))
-                ->setCo2SavedKg((int) ($data['co2SavedKg'] ?? 0))
-                ->setLabel(isset($data['label']) && \is_string($data['label']) ? $data['label'] : null);
+                ->setMealsSaved(max(0, (int) ($data['mealsSaved'] ?? 0)))
+                ->setActiveBusinesses(max(0, (int) ($data['activeBusinesses'] ?? 0)))
+                ->setActiveCustomers(max(0, (int) ($data['activeCustomers'] ?? 0)))
+                ->setCo2SavedKg(max(0, (int) ($data['co2SavedKg'] ?? 0)))
+                ->setLabel($label);
             $this->entityManager->persist($record);
             $this->entityManager->flush();
             $this->audit->record('admin.impact.updated', 'ImpactRecord', $date->format('Y-m-d'));
@@ -351,6 +374,7 @@ final class AdminController extends ApiController
         }
         $message->setStatus(ContactStatus::from($status));
         $this->entityManager->flush();
+        $this->audit->record('admin.message.updated', 'ContactMessage', (string) $id, ['status' => $status]);
 
         return $this->apiJson(['message' => 'Statut mis à jour.']);
     }
@@ -372,9 +396,9 @@ final class AdminController extends ApiController
     private function auditQuery(Request $request): QueryBuilder
     {
         $qb = $this->entityManager->getRepository(AuditLog::class)->createQueryBuilder('a');
-        $prefix = trim((string) $request->query->get('prefix', ''));
+        $prefix = str_replace(['%', '_'], '', trim((string) $request->query->get('prefix', '')));
         if ('' !== $prefix) {
-            $qb->andWhere('a.action LIKE :prefix')->setParameter('prefix', str_replace('%', '', $prefix).'%');
+            $qb->andWhere('a.action LIKE :prefix')->setParameter('prefix', $prefix.'%');
         }
         $action = trim((string) $request->query->get('action', ''));
         if ('' !== $action) {
@@ -388,7 +412,9 @@ final class AdminController extends ApiController
     private function paginate(QueryBuilder $qb, Request $request, array $groups, int $maxLimit = 100): JsonResponse
     {
         $pagination = $this->pagination($request, $maxLimit);
-        $countQuery = (clone $qb)->resetDQLPart('orderBy')->select('COUNT(e.id)')->getQuery();
+        $aliases = $qb->getRootAliases();
+        $alias = $aliases[0] ?? 'e';
+        $countQuery = (clone $qb)->resetDQLPart('orderBy')->select(sprintf('COUNT(%s.id)', $alias))->getQuery();
         $total = (int) $countQuery->getSingleScalarResult();
         $items = $qb->setFirstResult($pagination['offset'])->setMaxResults($pagination['limit'])->getQuery()->getResult();
 
@@ -418,9 +444,20 @@ final class AdminController extends ApiController
     }
 
     /** @param array<string, mixed> $data */
+    private function requireText(array $data, string $key, int $maxLength = 120): string
+    {
+        $value = $this->text($data, $key);
+        if ('' === $value || mb_strlen($value) > $maxLength) {
+            throw new BadRequestHttpException(sprintf('Field "%s" is required (1-%d characters).', $key, $maxLength));
+        }
+
+        return $value;
+    }
+
+    /** @param array<string, mixed> $data */
     private function applyCategory(FoodCategory $category, array $data): void
     {
-        $name = $this->text($data, 'name');
+        $name = $this->requireText($data, 'name', 120);
         $category->setName($name)
             ->setNameEn($this->text($data, 'nameEn', $name))
             ->setNameAr($this->text($data, 'nameAr', $name))

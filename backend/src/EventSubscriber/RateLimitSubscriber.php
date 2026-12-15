@@ -48,13 +48,29 @@ final class RateLimitSubscriber implements EventSubscriberInterface
             return;
         }
 
+        $ipKey = hash('sha256', $request->getClientIp() ?? 'unknown');
+        if ($this->usesEmailKey($request)) {
+            // Also enforce a per-IP limit so password spraying across distinct emails is throttled.
+            $ipLimit = $this->authLimiter->create($ipKey)->consume(1);
+            if (!$ipLimit->isAccepted()) {
+                $this->reject($event, $ipLimit->getRetryAfter());
+
+                return;
+            }
+        }
+
         $key = $this->key($request);
         $limit = $limiter->create($key)->consume(1);
         if ($limit->isAccepted()) {
             return;
         }
 
-        $retryAfter = max(1, $limit->getRetryAfter()->getTimestamp() - time());
+        $this->reject($event, $limit->getRetryAfter());
+    }
+
+    private function reject(RequestEvent $event, \DateTimeImmutable $retryAfterAt): void
+    {
+        $retryAfter = max(1, $retryAfterAt->getTimestamp() - time());
         $response = new JsonResponse(
             ['error' => 'too_many_requests', 'message' => 'Too many requests. Please try again later.'],
             Response::HTTP_TOO_MANY_REQUESTS,
@@ -68,14 +84,26 @@ final class RateLimitSubscriber implements EventSubscriberInterface
         $path = $request->getPathInfo();
         $method = $request->getMethod();
 
+        if ('GET' === $method && \in_array($path, ['/api/auth/google/start', '/api/auth/google/callback'], true)) {
+            return $this->authLimiter;
+        }
+
         if ('POST' === $method) {
+            if (
+                1 === preg_match('#^/api/businesses/\d+/reviews$#', $path)
+                || 1 === preg_match('#^/api/reservations/[A-Za-z0-9\-]+/cancel$#', $path)
+                || str_starts_with($path, '/api/payments/webhook/')
+            ) {
+                return $this->contentLimiter;
+            }
+
             return match ($path) {
                 '/api/auth/login' => $this->loginLimiter,
                 '/api/auth/register' => $this->registrationLimiter,
-                '/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/verify-email', '/api/auth/resend-verification' => $this->passwordResetLimiter,
+                '/api/auth/forgot-password', '/api/auth/reset-password', '/api/auth/verify-email', '/api/auth/resend-verification', '/api/auth/change-password' => $this->passwordResetLimiter,
                 '/api/auth/refresh' => $this->refreshLimiter,
                 '/api/auth/google/exchange' => $this->loginLimiter,
-                '/api/contact', '/api/newsletter' => $this->contentLimiter,
+                '/api/contact', '/api/newsletter', '/api/reservations', '/api/merchant/register' => $this->contentLimiter,
                 '/api/uploads' => $this->uploadLimiter,
                 default => str_starts_with($path, '/api/auth/') ? $this->authLimiter : null,
             };
@@ -88,17 +116,22 @@ final class RateLimitSubscriber implements EventSubscriberInterface
         return null;
     }
 
-    private function key(Request $request): string
+    private function usesEmailKey(Request $request): bool
     {
-        $ip = $request->getClientIp() ?? 'unknown';
-        $email = '';
-        if (\in_array($request->getPathInfo(), [
+        return 'POST' === $request->getMethod() && \in_array($request->getPathInfo(), [
             '/api/auth/login',
             '/api/auth/forgot-password',
             '/api/auth/reset-password',
             '/api/auth/register',
             '/api/auth/resend-verification',
-        ], true)) {
+        ], true);
+    }
+
+    private function key(Request $request): string
+    {
+        $ip = $request->getClientIp() ?? 'unknown';
+        $email = '';
+        if ($this->usesEmailKey($request)) {
             $content = $request->getContent();
             if (\strlen($content) <= 8192) {
                 $payload = json_decode($content, true);

@@ -13,10 +13,12 @@ use App\Entity\Reservation;
 use App\Enum\ReservationStatus;
 use App\Service\BasketService;
 use App\Service\ReservationService;
+use App\Service\UploadService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -226,8 +228,8 @@ final class MerchantController extends ApiController
             ->setAddress((string) $dto->address)
             ->setLatitude($dto->latitude)
             ->setLongitude($dto->longitude)
-            ->setLogoPath($dto->logoPath)
-            ->setCoverPath($dto->coverPath)
+            ->setLogoPath(UploadService::assertSafeImagePath($dto->logoPath))
+            ->setCoverPath(UploadService::assertSafeImagePath($dto->coverPath))
             ->setPickupInstructions($dto->pickupInstructions)
             ->setPhone($dto->phone)
             ->setIsActive($dto->isActive)

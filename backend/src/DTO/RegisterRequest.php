@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\DTO;
 
+use App\Security\PasswordPolicy;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 final class RegisterRequest extends AbstractRequest
 {
@@ -29,6 +31,12 @@ final class RegisterRequest extends AbstractRequest
     #[Assert\Length(max: 30)]
     public ?string $phone = null;
 
-    #[Assert\Choice(['fr', 'en', 'ar'])]
+    #[Assert\Choice(choices: ['fr', 'en', 'ar'])]
     public string $locale = 'fr';
+
+    #[Assert\Callback]
+    public function validatePasswordStrength(ExecutionContextInterface $context): void
+    {
+        PasswordPolicy::validate($this->password, $context, 'password', $this->email);
+    }
 }

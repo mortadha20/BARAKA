@@ -23,6 +23,6 @@ final class ContactRequest extends AbstractRequest
     #[Assert\Length(min: 10, max: 5000)]
     public ?string $body = null;
 
-    #[Assert\Choice(['fr', 'en', 'ar'])]
+    #[Assert\Choice(choices: ['fr', 'en', 'ar'])]
     public string $locale = 'fr';
 }

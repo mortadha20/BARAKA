@@ -96,5 +96,10 @@ final class ApiErrorSubscriber implements EventSubscriberInterface
         if ('prod' === $this->environment && $event->getRequest()->isSecure()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
         }
+        $path = $event->getRequest()->getPathInfo();
+        if (str_starts_with($path, '/api/auth/') || str_starts_with($path, '/api/admin/')) {
+            $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+            $response->headers->set('Pragma', 'no-cache');
+        }
     }
 }

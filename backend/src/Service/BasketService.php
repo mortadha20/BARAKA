@@ -56,7 +56,7 @@ final class BasketService
             ->setPickupStart($start)
             ->setPickupEnd($end)
             ->setIsActive($request->isActive)
-            ->setImagePath($this->safeImagePath($request->imagePath))
+            ->setImagePath(UploadService::assertSafeImagePath($request->imagePath))
             ->touch();
 
         $basket->clearSlots();
@@ -84,17 +84,5 @@ final class BasketService
         } catch (\Exception) {
             throw new BadRequestHttpException('Invalid date for '.$field.'.');
         }
-    }
-
-    private function safeImagePath(?string $path): ?string
-    {
-        if (null === $path || '' === $path) {
-            return null;
-        }
-        if (!str_starts_with($path, '/uploads/') || str_contains($path, '..')) {
-            throw new BadRequestHttpException('Images must be uploaded through the platform.');
-        }
-
-        return $path;
     }
 }
