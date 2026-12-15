@@ -9,11 +9,12 @@ cd /var/www/html
 # --- nginx: Render sets $PORT (default 10000 on this image) --------------
 PORT="${PORT:-10000}"
 export PORT
-mkdir -p /etc/nginx/conf.d
+# The template is a complete nginx.conf (events + http + server); write it
+# over the distro default instead of dropping a fragment into conf.d.
 envsubst '${PORT}' \
     < /etc/nginx/templates/default.conf.template \
-    > /etc/nginx/conf.d/default.conf
-rm -f /etc/nginx/conf.d/default.conf.template 2>/dev/null || true
+    > /etc/nginx/nginx.conf
+nginx -t
 
 mkdir -p var/cache var/log public/uploads
 chown -R www-data:www-data var public/uploads || true
