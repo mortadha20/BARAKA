@@ -26,6 +26,21 @@ npx netlify deploy --build --prod   # builds frontend/ and publishes it
 settings are needed. It prints the live URL (e.g.
 `https://baraka-…​.netlify.app`); rename it any time with:
 
+> **Local CLI quirk:** on this machine `netlify deploy --build --prod`
+> from the repo root can fail with `The deploy directory "…\dist" has
+> not been found` (the local CLI resolves `publish` from the root
+> instead of the `frontend` base). Workaround that works:
+>
+> ```bash
+> cd frontend && npm run build && cd ..
+> npx netlify deploy --dir=frontend/dist --prod
+> ```
+>
+> This applies the same `netlify.toml` redirects/headers. The live site
+> is currently `https://barkatn.netlify.app`, proxied to the Render
+> backend `https://baraka-backend-gini.onrender.com` (see
+> `docs/RENDER.md`).
+
 ```bash
 npx netlify sites:update --name baraka   # optional, if the name is free
 ```
