@@ -17,7 +17,9 @@ services:
         value: "0"
       - key: APP_SECRET
         generateValue: true
-      # Paste the Neon connection string when Render prompts you.
+      # Paste the Neon connection string when Render prompts you, with
+      # "&serverVersion=18" appended (your Neon project's PG major version;
+      # Doctrine fails with "Invalid platform version" without it).
       - key: DATABASE_URL
         sync: false
       # The Netlify frontend origin (keep in sync if the site is renamed).

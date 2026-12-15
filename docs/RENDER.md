@@ -30,8 +30,10 @@ already in the repo: `render.yaml`, `backend/Dockerfile.render`,
    name it `baraka`, region closest to you.
 2. Open the project → **Connect** → copy the connection string. It looks
    like `postgresql://user:password@ep-cool-…​.aws…​/neondb?sslmode=require`.
-   Keep the tab open — you'll paste this into Render in Step 3.
-   (Don't commit this string anywhere.)
+   Append `&serverVersion=<major>` (e.g. `&serverVersion=18`) to the
+   string — Doctrine needs it with Neon or migrations fail with
+   `Invalid platform version ""`. Keep the tab open — you'll paste this
+   into Render in Step 3. (Don't commit this string anywhere.)
 
 ## Step 2 — Push this repo to GitHub
 
