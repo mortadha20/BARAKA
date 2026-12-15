@@ -3,7 +3,7 @@
 Architecture after this setup:
 
 ```
-Browser → Netlify (React frontend, https://deft-crepe-9b08b5.netlify.app)
+Browser → Netlify (React frontend, https://barkatn.netlify.app)
         → Netlify proxy redirects  /api/*, /uploads/*   (netlify.toml)
         → Render free web service  (Symfony: nginx + php-fpm, one container)
         → Neon Postgres            (free, no expiry — unlike Render's 30-day free DB)
@@ -102,7 +102,7 @@ through Netlify, so the `SameSite=Strict` refresh/CSRF cookies work.
 Verify the full stack:
 
 ```bash
-curl https://deft-crepe-9b08b5.netlify.app/api/health   # now proxied to Render
+curl https://barkatn.netlify.app/api/health   # now proxied to Render
 ```
 
 ## Updating later

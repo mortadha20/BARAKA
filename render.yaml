@@ -24,9 +24,9 @@ services:
         sync: false
       # The Netlify frontend origin (keep in sync if the site is renamed).
       - key: PUBLIC_APP_URL
-        value: https://deft-crepe-9b08b5.netlify.app
+        value: https://barkatn.netlify.app
       - key: CORS_ALLOW_ORIGIN
-        value: ^https://deft-crepe-9b08b5\.netlify\.app$
+        value: ^https://barkatn\.netlify\.app$
       - key: COOKIE_SECURE
         value: "1"
       - key: TRUSTED_PROXIES
