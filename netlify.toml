@@ -1,9 +1,7 @@
 # Netlify deployment — BARAKA frontend (React/Vite/Tailwind)
 # The Symfony PHP backend + PostgreSQL cannot run on Netlify (static +
-# serverless only). Host the backend elsewhere (Docker on a VPS, Render,
-# Fly.io, Railway, ...) and uncomment the /api + /uploads proxy redirects
-# below, then set CORS_ALLOW_ORIGIN on the backend to this site's origin.
-# More detail: docs/NETLIFY.md
+# serverless only), so it runs on Render (free) + Neon Postgres and is
+# proxied below. More detail: docs/NETLIFY.md and docs/RENDER.md
 
 [build]
   base = "frontend"
@@ -13,24 +11,22 @@
 [build.environment]
   NODE_VERSION = "24"
 
-# --- Backend proxy (enable once the Symfony backend is hosted) -----------
-# Recommended free backend: Render + Neon Postgres — see docs/RENDER.md.
-# Netlify proxies these paths to the backend, so the browser stays
-# same-origin and the httpOnly refresh / CSRF cookies keep working
-# (cookies are SameSite=Strict, which would break cross-site calls).
-# Replace the placeholder host with your real backend origin.
-#
-# [[redirects]]
-#   from = "/api/*"
-#   to = "https://api.YOUR-BACKEND.example/api/:splat"
-#   status = 200
-#   force = true
-#
-# [[redirects]]
-#   from = "/uploads/*"
-#   to = "https://api.YOUR-BACKEND.example/uploads/:splat"
-#   status = 200
-#   force = true
+# --- Backend proxy ---------------------------------------------------------
+# Backend: Render free web service (see docs/RENDER.md). Netlify proxies
+# these paths to it, so the browser stays same-origin and the httpOnly
+# refresh / CSRF cookies keep working (cookies are SameSite=Strict, which
+# would break cross-site calls).
+[[redirects]]
+  from = "/api/*"
+  to = "https://baraka-backend-gini.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/uploads/*"
+  to = "https://baraka-backend-gini.onrender.com/uploads/:splat"
+  status = 200
+  force = true
 
 # SPA fallback: let React Router handle every non-file route.
 [[redirects]]
